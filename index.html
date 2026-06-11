@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Voxel Sandbox</title>
+  </head>
+  <body>
+    <div id="game">
+      <canvas id="game-canvas"></canvas>
+      <div id="crosshair" aria-hidden="true"></div>
+      <div id="debug"></div>
+      <div id="hotbar"></div>
+      <div id="break-progress"></div>
+      <div id="menu">
+        <h1>Voxel Sandbox</h1>
+        <p>Click to play</p>
+        <small>WASD move · Space jump · Shift sneak · Ctrl sprint · F fly</small>
+        <label class="pack-button">
+          Load resource pack
+          <input id="pack-input" type="file" webkitdirectory directory multiple />
+        </label>
+        <div id="pack-status"></div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

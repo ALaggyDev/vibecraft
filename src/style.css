@@ -1,0 +1,181 @@
+:root {
+  color: white;
+  font-family: "Courier New", monospace;
+  font-synthesis: none;
+  text-rendering: optimizeSpeed;
+}
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+}
+
+html,
+body,
+#game {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #80b9ef;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+#crosshair {
+  position: fixed;
+  z-index: 5;
+  left: 50%;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  mix-blend-mode: difference;
+  pointer-events: none;
+}
+
+#crosshair::before,
+#crosshair::after {
+  position: absolute;
+  content: "";
+  background: white;
+}
+
+#crosshair::before {
+  left: 8px;
+  top: 3px;
+  width: 2px;
+  height: 12px;
+}
+
+#crosshair::after {
+  left: 3px;
+  top: 8px;
+  width: 12px;
+  height: 2px;
+}
+
+#debug {
+  position: fixed;
+  z-index: 4;
+  left: 10px;
+  top: 8px;
+  white-space: pre;
+  font-size: 14px;
+  line-height: 1.25;
+  text-shadow: 2px 2px #222;
+  pointer-events: none;
+}
+
+#hotbar {
+  position: fixed;
+  z-index: 6;
+  left: 50%;
+  bottom: 18px;
+  display: flex;
+  padding: 3px;
+  transform: translateX(-50%);
+  background: rgb(35 35 35 / 76%);
+  border: 2px solid #111;
+  box-shadow: inset 0 0 0 2px #777;
+}
+
+.hotbar-slot {
+  position: relative;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 2px solid;
+  border-color: #777 #222 #222 #777;
+  background: rgb(110 110 110 / 55%);
+}
+
+.hotbar-slot.selected {
+  outline: 3px solid white;
+  outline-offset: 1px;
+  z-index: 1;
+}
+
+.hotbar-slot canvas {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+}
+
+.slot-number {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  font: bold 11px Arial, sans-serif;
+  text-shadow: 1px 1px #222;
+}
+
+#break-progress {
+  position: fixed;
+  z-index: 5;
+  left: 50%;
+  top: calc(50% + 20px);
+  width: 0;
+  height: 3px;
+  transform: translateX(-50%);
+  background: white;
+  box-shadow: 1px 1px #222;
+  pointer-events: none;
+}
+
+#menu {
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgb(0 0 0 / 48%);
+  text-align: center;
+  text-shadow: 3px 3px #222;
+}
+
+#menu.hidden {
+  display: none;
+}
+
+#menu h1 {
+  margin: 0;
+  font: bold 42px Arial, sans-serif;
+}
+
+#menu p {
+  margin: 0;
+  font-size: 22px;
+}
+
+#menu small {
+  font-size: 13px;
+}
+
+.pack-button {
+  margin-top: 14px;
+  padding: 9px 15px;
+  border: 2px solid;
+  border-color: #ddd #333 #333 #ddd;
+  background: #777;
+  cursor: pointer;
+  text-shadow: 2px 2px #333;
+}
+
+.pack-button input {
+  display: none;
+}
+
+#pack-status {
+  min-height: 18px;
+  font-size: 12px;
+}

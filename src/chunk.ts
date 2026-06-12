@@ -98,6 +98,7 @@ export type BiomeName = "Plains" | "Forest" | "Desert" | "Snowy Hills";
 interface TerrainColumn {
   readonly height: number;
   readonly biome: BiomeName;
+  readonly shoreMaterial: BlockId;
 }
 
 const smoothstep = (edge0: number, edge1: number, value: number): number => {
@@ -111,6 +112,8 @@ export class TerrainGenerator {
   private readonly ridgeNoise = new SimplexNoise(0x5e17c9);
   private readonly temperatureNoise = new SimplexNoise(0x741d2a);
   private readonly moistureNoise = new SimplexNoise(0x4387bf);
+  private readonly seabedTransitionNoise = new SimplexNoise(0x5ea8ed);
+  private readonly seabedPatchNoise = new SimplexNoise(0x0cea45);
   private readonly caveNoiseA = new SimplexNoise(0xca7e51);
   private readonly caveNoiseB = new SimplexNoise(0x9d317f);
   private readonly columnCache = new Map<string, TerrainColumn>();
@@ -125,6 +128,10 @@ export class TerrainGenerator {
 
   caveAt(worldX: number, y: number, worldZ: number): boolean {
     return this.isCave(worldX, y, worldZ, this.heightAt(worldX, worldZ));
+  }
+
+  seabedAt(worldX: number, worldZ: number): BlockId {
+    return this.columnAt(worldX, worldZ).shoreMaterial;
   }
 
   generate(chunk: Chunk): void {
@@ -184,7 +191,11 @@ export class TerrainGenerator {
           : moisture > 0.12
             ? "Forest"
             : "Plains";
-    const column = { height, biome };
+    const shoreMaterial =
+      height <= SEA_LEVEL + 2
+        ? this.seabedBlock(worldX, worldZ, height)
+        : BlockId.Sand;
+    const column = { height, biome, shoreMaterial };
     if (this.columnCache.size > 300_000) this.columnCache.clear();
     this.columnCache.set(key, column);
     return column;
@@ -214,22 +225,42 @@ export class TerrainGenerator {
     }
 
     const beach = column.height <= SEA_LEVEL + 2;
-    const gravelPatch = hash3D(
-      Math.floor(worldX / 3),
-      0,
-      Math.floor(worldZ / 3),
-      0x67a9,
-    ) > 0.56;
     if (beach) {
-      return gravelPatch && column.height < SEA_LEVEL
-        ? BlockId.Gravel
-        : BlockId.Sand;
+      return column.shoreMaterial;
     }
     if (column.biome === "Desert") return BlockId.Sand;
     if (depth === 0) {
       return column.biome === "Snowy Hills" ? BlockId.Snow : BlockId.Grass;
     }
     return BlockId.Dirt;
+  }
+
+  private seabedBlock(
+    worldX: number,
+    worldZ: number,
+    height: number,
+  ): BlockId {
+    const oceanDepth = Math.max(0, SEA_LEVEL - height);
+    const transition =
+      this.fbm(
+        this.seabedTransitionNoise,
+        worldX / 72,
+        worldZ / 72,
+        3,
+      ) * 2.8;
+    const patch = this.fbm(
+      this.seabedPatchNoise,
+      worldX / 13,
+      worldZ / 13,
+      2,
+    );
+    const gravelBoundary = 4.5 + transition;
+    const shallow = oceanDepth <= gravelBoundary;
+
+    if (shallow) {
+      return patch < -0.58 ? BlockId.Gravel : BlockId.Sand;
+    }
+    return patch > 0.58 ? BlockId.Sand : BlockId.Gravel;
   }
 
   private addTrees(chunk: Chunk): void {

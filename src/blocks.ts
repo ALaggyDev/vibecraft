@@ -172,8 +172,7 @@ export const HOTBAR_BLOCKS: readonly BlockId[] = [
 ];
 
 export const isOccluder = (id: BlockId): boolean =>
-  id !== BlockId.Air &&
-  id !== BlockId.Water &&
+  BLOCKS[id].solid &&
   id !== BlockId.Glass &&
   id !== BlockId.OakLeaves;
 

@@ -1,7 +1,13 @@
 import * as THREE from "three";
-import { BlockId, BLOCKS, isCollidable } from "../src/blocks";
+import {
+  BlockId,
+  BLOCKS,
+  isCollidable,
+  isOccluder,
+} from "../src/blocks";
 import { Chunk, TerrainGenerator } from "../src/chunk";
 import { CHUNK_SIZE, SEA_LEVEL, WORLD_HEIGHT } from "../src/constants";
+import { ambientOcclusion } from "../src/lighting";
 import { movementToWorld } from "../src/player";
 import { Player } from "../src/player";
 import { raycastVoxels } from "../src/raycast";
@@ -124,6 +130,9 @@ BLOCKS.forEach((definition, index) => {
 });
 equal(isCollidable(BlockId.TallGrass), false, "grass collision");
 equal(BLOCKS[BlockId.TallGrass].replaceable, true, "grass replacement");
+equal(isOccluder(BlockId.TallGrass), false, "short grass ambient occlusion");
+equal(isOccluder(BlockId.Dandelion), false, "flower ambient occlusion");
+equal(isOccluder(BlockId.Poppy), false, "flower ambient occlusion");
 equal(BLOCKS[BlockId.Water].liquid, true, "water liquid property");
 closeTo(BLOCKS[BlockId.Stone].breakTime, 7.5, "stone hand-mining time");
 closeTo(BLOCKS[BlockId.CoalOre].breakTime, 15, "ore hand-mining time");
@@ -158,6 +167,70 @@ for (let z = -512; z <= 512; z += 32) {
 assert(minimumHeight < SEA_LEVEL, "terrain should generate oceans");
 assert(maximumHeight > SEA_LEVEL + 18, "terrain should generate tall hills");
 assert(biomes.size >= 3, "terrain sample should contain at least three biomes");
+
+const foliageWorld = {
+  getBlock: (x: number, y: number, z: number): BlockId =>
+    x === 1 && y === 1 && z === 0 ? BlockId.TallGrass : BlockId.Air,
+  getTerrainHeight: () => 0,
+};
+closeTo(
+  ambientOcclusion(
+    foliageWorld,
+    0,
+    0,
+    0,
+    [0, 1, 0],
+    [1, 0, 0],
+    [0, 0, 1],
+    1,
+    1,
+  ),
+  1,
+  "foliage should not darken adjacent block vertices",
+);
+
+const shallowFloor = { sand: 0, gravel: 0 };
+const deepFloor = { sand: 0, gravel: 0 };
+const boundaryChanges = [0, 0, 0];
+const boundarySamples = [0, 0, 0];
+for (let z = -384; z <= 384; z += 2) {
+  for (let x = -384; x <= 384; x += 2) {
+    const height = generator.heightAt(x, z);
+    if (height >= SEA_LEVEL) continue;
+    const floor = generator.seabedAt(x, z);
+    const counts = SEA_LEVEL - height <= 4 ? shallowFloor : deepFloor;
+    if (floor === BlockId.Sand) counts.sand += 1;
+    if (floor === BlockId.Gravel) counts.gravel += 1;
+
+    const nextHeight = generator.heightAt(x + 1, z);
+    if (nextHeight >= SEA_LEVEL) continue;
+    const residue = ((x % 3) + 3) % 3;
+    boundarySamples[residue] += 1;
+    if (floor !== generator.seabedAt(x + 1, z)) {
+      boundaryChanges[residue] += 1;
+    }
+  }
+}
+assert(
+  shallowFloor.sand > shallowFloor.gravel * 4,
+  "shallow ocean floors should be predominantly sand",
+);
+assert(
+  deepFloor.gravel > deepFloor.sand * 4,
+  "deep ocean floors should be predominantly gravel",
+);
+assert(
+  shallowFloor.gravel > 100 && deepFloor.sand > 100,
+  "seabeds should contain occasional contrasting material patches",
+);
+const boundaryRates = boundaryChanges.map(
+  (changes, index) => changes / boundarySamples[index],
+);
+assert(
+  Math.max(...boundaryRates) - Math.min(...boundaryRates) < 0.015,
+  "seabed transitions should not align to a repeating three-block grid",
+);
+
 let caveSamples = 0;
 let caveCells = 0;
 let caveTransitions = 0;

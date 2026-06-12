@@ -202,28 +202,38 @@ body,
 }
 
 .inventory-panel {
-  width: min(720px, calc(100vw - 40px));
-  padding: 22px;
+  width: min(660px, calc(100vw - 32px));
+  padding: 18px 22px 16px;
   border: 3px solid;
-  border-color: #bcbcbc #292929 #292929 #bcbcbc;
+  border-color: #f0f0f0 #3d3d3d #3d3d3d #f0f0f0;
   background: #c6c6c6;
   color: #292929;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 55%);
+  box-shadow:
+    inset 0 0 0 2px #8b8b8b,
+    0 8px 24px rgb(0 0 0 / 55%);
   text-align: center;
   text-shadow: none;
 }
 
-.inventory-panel h2,
+.inventory-panel h2 {
+  margin: 0 0 5px;
+  font-size: 20px;
+}
+
 .inventory-panel p {
-  margin: 0 0 12px;
+  margin: 0 0 10px;
+  font-size: 12px;
 }
 
 #inventory-grid {
   display: grid;
-  max-height: min(470px, 65vh);
+  max-height: min(330px, 52vh);
   padding: 10px;
-  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(auto-fit, 54px);
+  grid-auto-rows: 54px;
+  justify-content: center;
+  gap: 2px;
+  overflow-x: hidden;
   overflow-y: auto;
   border: 2px solid;
   border-color: #555 #eee #eee #555;
@@ -231,35 +241,75 @@ body,
 }
 
 .inventory-slot {
+  position: relative;
   display: grid;
-  min-height: 66px;
-  padding: 4px;
+  width: 54px;
+  height: 54px;
+  padding: 6px;
   place-items: center;
   border: 2px solid;
-  border-color: #eee #444 #444 #eee;
-  background: #b5b5b5;
+  border-color: #373737 #fff #fff #373737;
+  background: #8b8b8b;
   color: #202020;
-  cursor: pointer;
+  cursor: grab;
   font: 10px "Courier New", monospace;
 }
 
 .inventory-slot:hover,
 .inventory-slot:focus-visible {
-  outline: 2px solid white;
-  background: #d0d0d0;
+  z-index: 1;
+  outline: 2px solid #fff;
+  outline-offset: -3px;
+  background: #a4a4a4;
+}
+
+.inventory-slot.picked {
+  outline: 3px solid #fff;
+  outline-offset: -4px;
+  background: #b5b5b5;
+}
+
+.inventory-slot.dragging {
+  opacity: 0.45;
+  cursor: grabbing;
 }
 
 .inventory-slot canvas {
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   image-rendering: pixelated;
+  pointer-events: none;
 }
 
 .inventory-slot span {
-  overflow: hidden;
-  width: 100%;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: none;
+}
+
+.inventory-hotbar-label {
+  margin: 12px auto 4px;
+  width: 422px;
+  font-size: 12px;
+  text-align: left;
+}
+
+#inventory-hotbar {
+  display: flex;
+  width: max-content;
+  margin: 0 auto 9px;
+  padding: 2px;
+  border: 2px solid;
+  border-color: #555 #eee #eee #555;
+  background: #8b8b8b;
+}
+
+.inventory-hotbar-slot {
+  cursor: pointer;
+}
+
+.dragging-item .inventory-hotbar-slot:hover {
+  background: #c8c8c8;
+  outline: 3px solid white;
+  outline-offset: -4px;
 }
 
 #menu {

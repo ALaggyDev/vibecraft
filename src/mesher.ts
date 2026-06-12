@@ -225,7 +225,7 @@ export const createVoxelMaterial = (
     transparent,
     depthWrite: !transparent,
     alphaTest: transparent ? 0 : 0.08,
-    side: THREE.FrontSide,
+    side: transparent ? THREE.DoubleSide : THREE.FrontSide,
   });
 
 export class ChunkMesher {

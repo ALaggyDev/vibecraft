@@ -6,6 +6,8 @@ import { movementToWorld } from "../src/player";
 import { Player } from "../src/player";
 import { raycastVoxels } from "../src/raycast";
 import { ChunkMesher, createVoxelMaterial } from "../src/mesher";
+import { Interactions } from "../src/interactions";
+import { createStarMaterial } from "../src/sky";
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -70,6 +72,51 @@ assert(hit, "voxel ray should hit the test stone");
 deepEqual([hit.x, hit.y, hit.z], [3, 2, -1], "voxel hit position");
 deepEqual(hit.normal.toArray(), [-1, 0, 0], "voxel hit normal");
 closeTo(hit.distance, 2.5, "voxel ray distance");
+
+const interactionBlocks = new Map<string, BlockId>([
+  ["0,1,0", BlockId.Stone],
+]);
+const placedBlocks: string[] = [];
+const interactionWorld = {
+  getBlock: (x: number, y: number, z: number): BlockId =>
+    interactionBlocks.get(`${x},${y},${z}`) ?? BlockId.Air,
+  setBlock: (x: number, y: number, z: number, block: BlockId): boolean => {
+    interactionBlocks.set(`${x},${y},${z}`, block);
+    placedBlocks.push(`${x},${y},${z}`);
+    return true;
+  },
+};
+const interactionCamera = new THREE.PerspectiveCamera();
+interactionCamera.position.set(0.5, 1.5, 2.5);
+interactionCamera.rotation.set(0, 0, 0);
+const interactionInput = {
+  mousePressed: new Set([2]),
+  mouseButtons: new Set([2]),
+};
+const interactions = new Interactions(
+  interactionWorld as never,
+  {
+    camera: interactionCamera,
+    intersectsBlock: () => false,
+  } as never,
+  interactionInput as never,
+  { stages: Array.from({ length: 10 }, () => new THREE.Texture()) } as never,
+  { spawn: () => undefined } as never,
+  () => BlockId.Dirt,
+  () => undefined,
+  () => undefined,
+);
+interactions.update(1 / 60);
+interactionInput.mousePressed.clear();
+interactionInput.mouseButtons.clear();
+interactionInput.mousePressed.add(2);
+interactionInput.mouseButtons.add(2);
+interactions.update(1 / 60);
+deepEqual(
+  placedBlocks,
+  ["0,1,1", "0,1,2"],
+  "each distinct right click should place immediately despite repeat cooldown",
+);
 
 equal(BLOCKS.length, Object.keys(BlockId).length / 2, "block registry length");
 BLOCKS.forEach((definition, index) => {
@@ -167,6 +214,16 @@ deepEqual(
   "water and glass should be separate ordered meshes",
 );
 equal(transparentMaterial.depthWrite, false, "transparent voxels should not write depth");
+equal(
+  transparentMaterial.side,
+  THREE.DoubleSide,
+  "transparent voxel faces should render from underwater and inside glass",
+);
+equal(
+  createStarMaterial().depthTest,
+  true,
+  "stars should be depth-tested behind world geometry",
+);
 
 const playerKeys = new Set<string>();
 const playerPressed = new Set<string>();
@@ -207,12 +264,12 @@ for (let frame = 0; frame < 60; frame += 1) player.update(1 / 60);
 playerKeys.clear();
 assert(player.position.x > 4.2, "facing east and holding W should move east");
 
-playerPressed.add("Space");
+playerKeys.add("Space");
 let jumpPeak = player.position.y;
 const jumpStart = player.position.y;
 for (let frame = 0; frame < 120; frame += 1) {
   player.update(1 / 120);
-  playerPressed.clear();
+  if (frame === 0) playerKeys.delete("Space");
   jumpPeak = Math.max(jumpPeak, player.position.y);
 }
 assert(player.grounded, "player should land after jumping");
@@ -220,6 +277,18 @@ assert(
   Math.abs(jumpPeak - jumpStart - 1.25) < 0.035,
   `jump should rise 1.25 blocks, received ${(jumpPeak - jumpStart).toFixed(3)}`,
 );
+
+playerKeys.add("Space");
+let heldJumpCount = 0;
+let previouslyGrounded = player.grounded;
+for (let frame = 0; frame < 360; frame += 1) {
+  player.update(1 / 120);
+  if (previouslyGrounded && !player.grounded) heldJumpCount += 1;
+  previouslyGrounded = player.grounded;
+}
+playerKeys.clear();
+assert(heldJumpCount >= 3, "holding Space should continuously jump after landing");
+for (let frame = 0; frame < 180; frame += 1) player.update(1 / 120);
 
 waterMode = true;
 player.position.set(0.5, 1.1, 0.5);
@@ -275,15 +344,20 @@ let waterExitPeak = player.position.y;
 for (let frame = 0; frame < 90; frame += 1) {
   player.update(1 / 60);
   waterExitPeak = Math.max(waterExitPeak, player.position.y);
-  if (player.position.x > 1.2 && player.position.y >= 1.99) {
+  if (player.grounded && player.position.y >= 1.99) {
     clearedLedge = true;
+    break;
   }
 }
 playerKeys.clear();
 waterMode = false;
 ledgeMode = false;
-assert(player.position.x > 1.2, "swimming upward should clear a one-block shore ledge");
+assert(player.position.y >= 1.99, "swimming upward should mount a one-block shore ledge");
 assert(waterExitPeak >= 1.99, "water exit assistance should reach the ledge top");
+assert(
+  waterExitPeak < 2.7,
+  `water exit assistance should not launch the player too high (${waterExitPeak.toFixed(3)})`,
+);
 assert(clearedLedge, "the player should cross the ledge while above its top");
 
 console.log(

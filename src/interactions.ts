@@ -98,7 +98,10 @@ export class Interactions {
       this.miningSwingCooldown = 0;
       this.resetBreaking();
     }
-    if (
+    if (this.input.mousePressed.has(2) && this.target) {
+      if (this.place(this.target)) this.onSwing();
+      this.placeCooldown = 0.2;
+    } else if (
       this.input.mouseButtons.has(2) &&
       this.target &&
       this.placeCooldown === 0

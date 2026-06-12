@@ -51,7 +51,6 @@ export class Player {
   private bobStrength = 0;
   private landingOffset = 0;
   private currentEyeHeight = EYE_HEIGHT;
-  private waterExitGrace = 0;
   private readonly inputMovement = new THREE.Vector2();
   private readonly worldMovement = new THREE.Vector2();
   private readonly displacement = new THREE.Vector3();
@@ -146,7 +145,6 @@ export class Player {
     this.grounded = false;
     this.inWater = false;
     this.submerged = false;
-    this.waterExitGrace = 0;
     this.sneaking = false;
     this.sprinting =
       (this.input.isDown("ControlLeft") || this.input.isDown("ControlRight")) &&
@@ -155,11 +153,9 @@ export class Player {
 
   private updateSurvival(delta: number): void {
     const movement = this.inputVector();
+    const wasInWater = this.inWater;
     this.inWater = this.isInWater(this.position.y + 0.9);
     this.submerged = this.isInWater(this.position.y + EYE_HEIGHT);
-    this.waterExitGrace = this.inWater
-      ? 0.22
-      : Math.max(0, this.waterExitGrace - delta);
     this.sneaking = this.input.isDown("ShiftLeft") || this.input.isDown("ShiftRight");
     this.sprinting =
       !this.sneaking &&
@@ -193,15 +189,15 @@ export class Player {
       );
       verticalDisplacement = this.velocity.y * delta;
     } else if (
-      this.waterExitGrace > 0 &&
+      wasInWater &&
       this.input.isDown("Space") &&
       movement.lengthSq() > 0
     ) {
-      this.velocity.y = Math.max(this.velocity.y, 5.4);
+      this.velocity.y = Math.max(this.velocity.y, 7.7);
       verticalDisplacement =
         this.velocity.y * delta - 0.5 * GRAVITY * delta * delta;
       this.velocity.y -= GRAVITY * delta;
-    } else if (this.grounded && this.input.wasPressed("Space")) {
+    } else if (this.grounded && this.input.isDown("Space")) {
       this.velocity.y = JUMP_VELOCITY;
       this.grounded = false;
       verticalDisplacement =

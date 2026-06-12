@@ -21,7 +21,19 @@ export class UI {
   private readonly inventory = document.querySelector<HTMLDivElement>("#inventory")!;
   private readonly inventoryGrid =
     document.querySelector<HTMLDivElement>("#inventory-grid")!;
+  private readonly inventoryHotbar =
+    document.querySelector<HTMLDivElement>("#inventory-hotbar")!;
   private readonly slotElements: HTMLDivElement[] = [];
+  private readonly inventoryHotbarSlotElements: HTMLDivElement[] = [];
+  private readonly inventorySlotElements = new Map<BlockId, HTMLButtonElement>();
+  private hoveredInventoryBlock: BlockId | null = null;
+  private pickedInventoryBlock: BlockId | null = null;
+  private draggedInventoryBlock: BlockId | null = null;
+  private draggedInventoryElement: HTMLButtonElement | null = null;
+  private dragStartX = 0;
+  private dragStartY = 0;
+  private dragMoved = false;
+  private suppressInventoryClick = false;
   private debugVisible = false;
   private selectedNameTimer = 0;
   private previousSlot = -1;
@@ -35,8 +47,11 @@ export class UI {
   ) {
     this.buildHotbar();
     this.buildInventory();
+    this.buildInventoryHotbar();
     this.debug.classList.add("hidden");
     document.addEventListener("pointerlockchange", this.syncOverlays);
+    window.addEventListener("pointermove", this.onInventoryPointerMove);
+    window.addEventListener("pointerup", this.onInventoryPointerUp);
   }
 
   update(delta: number, player: Player, world: World): void {
@@ -52,7 +67,13 @@ export class UI {
       this.debug.classList.toggle("hidden", !this.debugVisible);
     }
     for (let slot = 0; slot < 9; slot += 1) {
-      if (this.input.wasPressed(`Digit${slot + 1}`)) this.selectedSlot = slot;
+      if (!this.input.wasPressed(`Digit${slot + 1}`)) continue;
+      const inventoryBlock =
+        this.hoveredInventoryBlock ?? this.pickedInventoryBlock;
+      if (this.inventoryOpen && inventoryBlock !== null) {
+        this.setHotbarBlock(slot, inventoryBlock);
+      }
+      this.selectedSlot = slot;
     }
     if (this.input.wheel !== 0) {
       this.selectedSlot =
@@ -61,6 +82,10 @@ export class UI {
     }
     this.slotElements.forEach((element, index) => {
       element.classList.toggle("selected", index === this.selectedSlot);
+      this.inventoryHotbarSlotElements[index]?.classList.toggle(
+        "selected",
+        index === this.selectedSlot,
+      );
     });
     if (this.selectedSlot !== this.previousSlot) {
       this.previousSlot = this.selectedSlot;
@@ -104,8 +129,7 @@ export class UI {
     if (existingSlot >= 0) {
       this.selectedSlot = existingSlot;
     } else {
-      this.hotbarBlocks[this.selectedSlot] = block;
-      this.refreshSlot(this.selectedSlot);
+      this.setHotbarBlock(this.selectedSlot, block);
     }
     this.previousSlot = -1;
   }
@@ -116,7 +140,7 @@ export class UI {
   }
 
   refreshTextures(): void {
-    this.slotElements.forEach((_element, index) => this.refreshSlot(index));
+    this.hotbarBlocks.forEach((_block, index) => this.refreshSlot(index));
     this.buildInventory();
   }
 
@@ -140,10 +164,12 @@ export class UI {
 
   private buildInventory(): void {
     this.inventoryGrid.replaceChildren();
+    this.inventorySlotElements.clear();
     for (const block of BLOCKS) {
       if (block.id === BlockId.Air) continue;
       const button = document.createElement("button");
       button.className = "inventory-slot";
+      button.classList.toggle("picked", this.pickedInventoryBlock === block.id);
       button.type = "button";
       button.title = block.name;
       const canvas = document.createElement("canvas");
@@ -153,12 +179,30 @@ export class UI {
       label.textContent = block.name;
       button.append(canvas, label);
       button.addEventListener("click", () => {
-        this.hotbarBlocks[this.selectedSlot] = block.id;
-        this.refreshSlot(this.selectedSlot);
-        this.previousSlot = -1;
-        this.showMessage(block.name);
+        if (this.suppressInventoryClick) {
+          this.suppressInventoryClick = false;
+          return;
+        }
+        this.pickInventoryBlock(block.id);
+      });
+      button.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) return;
+        this.draggedInventoryBlock = block.id;
+        this.draggedInventoryElement = button;
+        this.dragStartX = event.clientX;
+        this.dragStartY = event.clientY;
+        this.dragMoved = false;
+      });
+      button.addEventListener("pointerenter", () => {
+        this.hoveredInventoryBlock = block.id;
+      });
+      button.addEventListener("pointerleave", () => {
+        if (this.hoveredInventoryBlock === block.id) {
+          this.hoveredInventoryBlock = null;
+        }
       });
       this.inventoryGrid.append(button);
+      this.inventorySlotElements.set(block.id, button);
       const context = canvas.getContext("2d")!;
       if (block.model === "cross") {
         context.imageSmoothingEnabled = false;
@@ -173,15 +217,104 @@ export class UI {
     }
   }
 
+  private buildInventoryHotbar(): void {
+    this.inventoryHotbar.replaceChildren();
+    this.inventoryHotbarSlotElements.length = 0;
+    this.hotbarBlocks.forEach((_block, index) => {
+      const slot = document.createElement("div");
+      slot.className = `hotbar-slot inventory-hotbar-slot${
+        index === this.selectedSlot ? " selected" : ""
+      }`;
+      const canvas = document.createElement("canvas");
+      canvas.width = 32;
+      canvas.height = 32;
+      const number = document.createElement("span");
+      number.className = "slot-number";
+      number.textContent = `${index + 1}`;
+      slot.append(canvas, number);
+      slot.dataset.slot = `${index}`;
+      slot.addEventListener("click", () => {
+        if (this.pickedInventoryBlock !== null) {
+          this.setHotbarBlock(index, this.pickedInventoryBlock);
+        }
+        this.selectedSlot = index;
+      });
+      this.inventoryHotbar.append(slot);
+      this.inventoryHotbarSlotElements.push(slot);
+    });
+    this.hotbarBlocks.forEach((_block, index) => this.refreshSlot(index));
+  }
+
+  private readonly onInventoryPointerMove = (event: PointerEvent): void => {
+    if (this.draggedInventoryBlock === null || this.dragMoved) return;
+    if (
+      Math.hypot(
+        event.clientX - this.dragStartX,
+        event.clientY - this.dragStartY,
+      ) < 5
+    ) {
+      return;
+    }
+    this.dragMoved = true;
+    this.draggedInventoryElement?.classList.add("dragging");
+    this.inventory.classList.add("dragging-item");
+  };
+
+  private readonly onInventoryPointerUp = (event: PointerEvent): void => {
+    if (this.draggedInventoryBlock === null) return;
+    const block = this.draggedInventoryBlock;
+    if (this.dragMoved) {
+      const target = document
+        .elementFromPoint(event.clientX, event.clientY)
+        ?.closest<HTMLElement>(".inventory-hotbar-slot");
+      const slot = Number(target?.dataset.slot);
+      if (target && Number.isInteger(slot) && slot >= 0 && slot < 9) {
+        this.setHotbarBlock(slot, block);
+        this.selectedSlot = slot;
+      }
+      this.suppressInventoryClick = true;
+      window.setTimeout(() => {
+        this.suppressInventoryClick = false;
+      }, 0);
+    }
+    this.draggedInventoryElement?.classList.remove("dragging");
+    this.inventory.classList.remove("dragging-item");
+    this.draggedInventoryBlock = null;
+    this.draggedInventoryElement = null;
+    this.dragMoved = false;
+  };
+
   private refreshSlot(index: number): void {
-    const canvas = this.slotElements[index].querySelector("canvas")!;
-    const context = canvas.getContext("2d")!;
     const block = BLOCKS[this.hotbarBlocks[index]];
-    this.drawBlockIcon(
-      context,
-      this.atlas.tile(block.textures.top),
-      this.atlas.tile(block.textures.side),
-    );
+    for (const element of [
+      this.slotElements[index],
+      this.inventoryHotbarSlotElements[index],
+    ]) {
+      if (!element) continue;
+      element.dataset.blockId = `${block.id}`;
+      element.title = `${index + 1}: ${block.name}`;
+      const canvas = element.querySelector("canvas")!;
+      const context = canvas.getContext("2d")!;
+      this.drawBlockIcon(
+        context,
+        this.atlas.tile(block.textures.top),
+        this.atlas.tile(block.textures.side),
+      );
+    }
+  }
+
+  private setHotbarBlock(slot: number, block: BlockId): void {
+    this.hotbarBlocks[slot] = block;
+    this.refreshSlot(slot);
+    this.previousSlot = -1;
+    this.showMessage(BLOCKS[block].name);
+  }
+
+  private pickInventoryBlock(block: BlockId): void {
+    this.pickedInventoryBlock = block;
+    for (const [id, element] of this.inventorySlotElements) {
+      element.classList.toggle("picked", id === block);
+    }
   }
 
   private drawBlockIcon(
@@ -216,10 +349,12 @@ export class UI {
 
   private setInventoryOpen(open: boolean): void {
     this.inventoryOpen = open;
+    this.game.classList.toggle("inventory-open", open);
     this.inventory.classList.toggle("hidden", !open);
     if (open) {
       document.exitPointerLock();
     } else {
+      this.hoveredInventoryBlock = null;
       this.input.requestPointerLock();
     }
     this.syncOverlays();

@@ -29,12 +29,12 @@ npm run preview
 
 - `WASD`: Move
 - Mouse: Look
-- `Space`: Jump; double-tap to toggle flight
+- `Space`: Jump continuously while held; double-tap to toggle flight
 - `Ctrl` or double-tap `W`: Sprint
 - `Shift`: Sneak, or descend while flying
 - `F`: Toggle flight
 - `N`: Toggle collision-free noclip flight
-- `E`: Open the creative block inventory
+- `E`: Open the creative block inventory; drag blocks to the hotbar or use `1`-`9`
 - Hold left mouse: Break the targeted block
 - Right mouse: Place the selected block
 - Middle mouse: Pick the targeted block into the hotbar

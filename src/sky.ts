@@ -72,6 +72,18 @@ const makeCloudGeometry = (): THREE.BufferGeometry => {
   return geometry;
 };
 
+export const createStarMaterial = (): THREE.PointsMaterial =>
+  new THREE.PointsMaterial({
+    color: 0xeaf2ff,
+    size: 1.15,
+    sizeAttenuation: false,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    depthTest: true,
+    fog: false,
+  });
+
 export class Sky {
   readonly group = new THREE.Group();
   private readonly dome: THREE.Mesh;
@@ -155,16 +167,7 @@ export class Sky {
     );
     this.stars = new THREE.Points(
       starGeometry,
-      new THREE.PointsMaterial({
-        color: 0xeaf2ff,
-        size: 1.15,
-        sizeAttenuation: false,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        depthTest: false,
-        fog: false,
-      }),
+      createStarMaterial(),
     );
     this.stars.renderOrder = -900;
     this.group.add(this.stars);

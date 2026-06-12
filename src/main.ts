@@ -6,7 +6,7 @@ import { HeldItemRenderer } from "./held-item";
 import { Input } from "./input";
 import { Interactions } from "./interactions";
 import { ChunkMesher, createVoxelMaterial } from "./mesher";
-import { Player } from "./player";
+import { DEFAULT_MOUSE_SENSITIVITY, Player } from "./player";
 import { BlockParticles } from "./particles";
 import { Sky } from "./sky";
 import { CrackTextures, TextureAtlas } from "./textures";
@@ -19,7 +19,12 @@ const packInput = document.querySelector<HTMLInputElement>("#pack-input")!;
 const packStatus = document.querySelector<HTMLDivElement>("#pack-status")!;
 const captureButton =
   document.querySelector<HTMLButtonElement>("#capture-button")!;
+const sensitivitySlider =
+  document.querySelector<HTMLInputElement>("#sensitivity-slider")!;
+const sensitivityLabel =
+  document.querySelector<HTMLSpanElement>("#sensitivity-label")!;
 const previewMode = new URLSearchParams(window.location.search).has("preview");
+const sensitivityStorageKey = "voxel-sandbox.mouse-sensitivity";
 
 const renderer = new THREE.WebGLRenderer({
   canvas,
@@ -55,6 +60,34 @@ world.setMesher(mesher);
 scene.add(world.group);
 
 const player = new Player(camera, world, input);
+const loadSensitivity = (): number => {
+  try {
+    const storedValue = window.localStorage.getItem(sensitivityStorageKey);
+    if (storedValue === null) return 100;
+    const stored = Number(storedValue);
+    return Number.isFinite(stored) && stored >= 0 && stored <= 200
+      ? stored
+      : 100;
+  } catch {
+    return 100;
+  }
+};
+const applySensitivity = (percentage: number, persist: boolean): void => {
+  const clamped = Math.round(THREE.MathUtils.clamp(percentage, 0, 200));
+  sensitivitySlider.value = `${clamped}`;
+  sensitivityLabel.textContent = `Sensitivity: ${clamped}%`;
+  player.mouseSensitivity = DEFAULT_MOUSE_SENSITIVITY * (clamped / 100);
+  if (!persist) return;
+  try {
+    window.localStorage.setItem(sensitivityStorageKey, `${clamped}`);
+  } catch {
+    // The setting still works for this session when storage is unavailable.
+  }
+};
+applySensitivity(loadSensitivity(), false);
+sensitivitySlider.addEventListener("input", () => {
+  applySensitivity(Number(sensitivitySlider.value), true);
+});
 if (previewMode) {
   player.yaw = -0.35;
   player.pitch = -0.12;
@@ -94,7 +127,7 @@ resize();
 
 menu.addEventListener("click", (event) => {
   const target = event.target as HTMLElement;
-  if (target.closest(".pack-button, .menu-action")) return;
+  if (target.closest(".pack-button, .menu-action, .sensitivity-setting")) return;
   input.requestPointerLock();
 });
 

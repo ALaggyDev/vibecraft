@@ -18,6 +18,9 @@ pause screen. Chrome and other Chromium browsers can then reserve gameplay keys
 such as `Ctrl+W` through the Keyboard Lock API. Browsers that do not support it
 still fall back to normal pointer lock.
 
+Mouse sensitivity can be adjusted from 0% to 200% on the pause screen. The
+setting is saved locally in the browser.
+
 For a production build:
 
 ```bash

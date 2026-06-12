@@ -16,7 +16,7 @@ import { BlockId } from "./blocks";
 import type { Input } from "./input";
 import type { World } from "./world";
 
-const MOUSE_SENSITIVITY = 0.0022;
+export const DEFAULT_MOUSE_SENSITIVITY = 0.0022;
 const COLLISION_EPSILON = 0.0001;
 const FULL_TURN = Math.PI * 2;
 const BOB_PHASE_PER_METER = Math.PI * 0.68;
@@ -46,6 +46,7 @@ export class Player {
   sprinting = false;
   inWater = false;
   submerged = false;
+  mouseSensitivity = DEFAULT_MOUSE_SENSITIVITY;
   private sprintLatched = false;
   private walkDistance = 0;
   private bobStrength = 0;
@@ -70,9 +71,9 @@ export class Player {
   update(delta: number): void {
     const wasGrounded = this.grounded;
     const impactVelocity = this.velocity.y;
-    this.yaw -= this.input.mouseDX * MOUSE_SENSITIVITY;
+    this.yaw -= this.input.mouseDX * this.mouseSensitivity;
     this.yaw = THREE.MathUtils.euclideanModulo(this.yaw + Math.PI, FULL_TURN) - Math.PI;
-    this.pitch -= this.input.mouseDY * MOUSE_SENSITIVITY;
+    this.pitch -= this.input.mouseDY * this.mouseSensitivity;
     this.pitch = THREE.MathUtils.clamp(this.pitch, -Math.PI / 2 + 0.01, Math.PI / 2 - 0.01);
     this.camera.rotation.set(this.pitch, this.yaw, 0);
 

@@ -8,7 +8,10 @@ import {
 import { Chunk, TerrainGenerator } from "../src/chunk";
 import { CHUNK_SIZE, SEA_LEVEL, WORLD_HEIGHT } from "../src/constants";
 import { ambientOcclusion } from "../src/lighting";
-import { movementToWorld } from "../src/player";
+import {
+  DEFAULT_MOUSE_SENSITIVITY,
+  movementToWorld,
+} from "../src/player";
 import { Player } from "../src/player";
 import { raycastVoxels } from "../src/raycast";
 import { ChunkMesher, createVoxelMaterial } from "../src/mesher";
@@ -326,6 +329,25 @@ const flatWorld = {
 };
 const camera = new THREE.PerspectiveCamera();
 const player = new Player(camera, flatWorld as never, fakeInput as never);
+player.mouseSensitivity = DEFAULT_MOUSE_SENSITIVITY * 2;
+fakeInput.mouseDX = 10;
+fakeInput.mouseDY = -5;
+player.update(0);
+closeTo(
+  player.yaw,
+  -10 * DEFAULT_MOUSE_SENSITIVITY * 2,
+  "adjustable horizontal mouse sensitivity",
+);
+closeTo(
+  player.pitch,
+  5 * DEFAULT_MOUSE_SENSITIVITY * 2,
+  "adjustable vertical mouse sensitivity",
+);
+fakeInput.mouseDX = 0;
+fakeInput.mouseDY = 0;
+player.mouseSensitivity = DEFAULT_MOUSE_SENSITIVITY;
+player.yaw = 0;
+player.pitch = 0;
 player.position.set(0.5, 1, 0.5);
 for (let frame = 0; frame < 5; frame += 1) player.update(1 / 60);
 assert(player.grounded, "player should settle on the flat floor");

@@ -143,8 +143,8 @@ export class Player {
       this.moveWithCollisions(delta, this.velocity.y * delta);
     }
     this.grounded = false;
-    this.inWater = false;
-    this.submerged = false;
+    this.inWater = this.isInWater(this.position.y + 0.9);
+    this.submerged = this.isInWater(this.position.y + EYE_HEIGHT);
     this.sneaking = false;
     this.sprinting =
       (this.input.isDown("ControlLeft") || this.input.isDown("ControlRight")) &&

@@ -379,6 +379,23 @@ playerPressed.add("KeyF");
 player.update(1 / 60);
 playerPressed.clear();
 assert(player.flying, "F should enable flight");
+waterMode = true;
+player.position.set(0.5, 1.1, 0.5);
+player.velocity.set(0, 0, 0);
+playerKeys.add("KeyW");
+const underwaterFlightStart = player.position.clone();
+for (let frame = 0; frame < 60; frame += 1) player.update(1 / 60);
+playerKeys.clear();
+assert(player.inWater, "flying should still detect water around the body");
+assert(player.submerged, "flying underwater should retain underwater visuals");
+assert(
+  player.position.distanceTo(underwaterFlightStart) > 10.5,
+  "water should not slow creative flight",
+);
+
+waterMode = false;
+player.position.set(0.5, 1.1, 0.5);
+player.velocity.set(0, 0, 0);
 playerKeys.add("ShiftLeft");
 for (let frame = 0; frame < 60; frame += 1) player.update(1 / 60);
 playerKeys.clear();

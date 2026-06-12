@@ -7,6 +7,7 @@ import { Input } from "./input";
 import { Interactions } from "./interactions";
 import { ChunkMesher, createVoxelMaterial } from "./mesher";
 import { Player } from "./player";
+import { BlockParticles } from "./particles";
 import { Sky } from "./sky";
 import { CrackTextures, TextureAtlas } from "./textures";
 import { UI } from "./ui";
@@ -16,14 +17,18 @@ const canvas = document.querySelector<HTMLCanvasElement>("#game-canvas")!;
 const menu = document.querySelector<HTMLDivElement>("#menu")!;
 const packInput = document.querySelector<HTMLInputElement>("#pack-input")!;
 const packStatus = document.querySelector<HTMLDivElement>("#pack-status")!;
+const captureButton =
+  document.querySelector<HTMLButtonElement>("#capture-button")!;
+const previewMode = new URLSearchParams(window.location.search).has("preview");
 
 const renderer = new THREE.WebGLRenderer({
   canvas,
   antialias: false,
   alpha: false,
   powerPreference: "high-performance",
+  preserveDrawingBuffer: previewMode,
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.autoClear = true;
 
@@ -50,16 +55,26 @@ world.setMesher(mesher);
 scene.add(world.group);
 
 const player = new Player(camera, world, input);
-player.position.set(0.5, world.getTerrainHeight(0, 0) + 2.01, 0.5);
+if (previewMode) {
+  player.yaw = -0.35;
+  player.pitch = -0.12;
+  camera.rotation.set(player.pitch, player.yaw, 0);
+  menu.classList.add("hidden");
+  document.querySelector("#game")?.classList.add("playing");
+}
 const ui = new UI(input, atlas);
 const heldItem = new HeldItemRenderer(renderer, atlas, HOTBAR_BLOCKS[0]);
+const particles = new BlockParticles(atlas);
+scene.add(particles.group);
 const cracks = new CrackTextures();
 const interactions = new Interactions(
   world,
   player,
   input,
   cracks,
+  particles,
   () => ui.selectedBlock,
+  (block) => ui.pickBlock(block),
   () => heldItem.swing(),
 );
 scene.add(interactions.group);
@@ -79,8 +94,16 @@ resize();
 
 menu.addEventListener("click", (event) => {
   const target = event.target as HTMLElement;
-  if (target.closest(".pack-button")) return;
+  if (target.closest(".pack-button, .menu-action")) return;
   input.requestPointerLock();
+});
+
+captureButton.addEventListener("click", async () => {
+  captureButton.textContent = "Capturing...";
+  const captured = await input.requestFullscreenCapture();
+  captureButton.textContent = captured
+    ? "Fullscreen input captured"
+    : "Fullscreen capture unavailable";
 });
 
 packInput.addEventListener("change", async () => {
@@ -101,30 +124,74 @@ packInput.addEventListener("change", async () => {
   packInput.value = "";
 });
 
+const saveScreenshot = (): void => {
+  canvas.toBlob((blob) => {
+    if (!blob) {
+      ui.showMessage("Screenshot failed");
+      return;
+    }
+    const timestamp = new Date().toISOString().replaceAll(":", "-").replace(/\.\d{3}Z$/, "");
+    const link = document.createElement("a");
+    link.download = `voxel-sandbox-${timestamp}.png`;
+    link.href = URL.createObjectURL(blob);
+    const objectUrl = link.href;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    ui.showMessage("Screenshot saved");
+  }, "image/png");
+};
+
 let previousTime = performance.now();
+let previewCaptured = false;
 const frame = (time: number): void => {
   requestAnimationFrame(frame);
   const delta = Math.min(0.05, (time - previousTime) / 1000);
   previousTime = time;
 
   world.update(player.position.x, player.position.z);
-  if (input.pointerLocked) {
+  const worldReady = world.isReadyAt(player.position.x, player.position.z);
+  if (input.pointerLocked && worldReady) {
     player.update(delta);
-  } else {
+  } else if (!input.pointerLocked) {
     camera.position.set(
       player.position.x,
       player.position.y + 1.62,
       player.position.z,
     );
   }
-  const breakAmount = input.pointerLocked ? interactions.update(delta) : 0;
-  ui.update(delta, player, world, breakAmount);
+  if (input.pointerLocked && worldReady) {
+    interactions.update(delta);
+  } else {
+    interactions.suspend();
+  }
+  ui.update(delta, player, world);
   heldItem.setBlock(ui.selectedBlock);
-  heldItem.update(delta);
-  sky.update(delta, camera, [opaqueMaterial, transparentMaterial]);
+  heldItem.update(delta, player);
+  particles.update(delta);
+  sky.update(delta, camera, [opaqueMaterial, transparentMaterial], player.submerged);
 
   renderer.render(scene, camera);
-  if (input.pointerLocked) heldItem.render();
+  if (input.pointerLocked && ui.hudVisible) heldItem.render();
+  if (input.wasPressed("F2")) saveScreenshot();
+  if (
+    previewMode &&
+    !previewCaptured &&
+    world.loadedChunkCount >= 225
+  ) {
+    previewCaptured = true;
+    const capture = document.createElement("img");
+    capture.id = "preview-capture";
+    capture.alt = "Voxel Sandbox framebuffer capture";
+    capture.src = canvas.toDataURL("image/png");
+    capture.style.position = "fixed";
+    capture.style.width = "1px";
+    capture.style.height = "1px";
+    capture.style.opacity = "0";
+    capture.style.pointerEvents = "none";
+    document.body.append(capture);
+  }
   input.endFrame();
 };
 requestAnimationFrame(frame);

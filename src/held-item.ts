@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { BLOCKS, type BlockId } from "./blocks";
+import type { Player } from "./player";
 import type { TextureAtlas } from "./textures";
 
 export class HeldItemRenderer {
@@ -8,8 +9,13 @@ export class HeldItemRenderer {
   private readonly root = new THREE.Group();
   private readonly block: THREE.Mesh;
   private readonly arm: THREE.Mesh;
+  private readonly sleeve: THREE.Mesh;
   private selected: BlockId;
   private swingTime = 0;
+  private time = 0;
+  private walkPhase = 0;
+  private baseX = 0.8;
+  private readonly baseY = -0.56;
   private textures: THREE.CanvasTexture[] = [];
 
   constructor(
@@ -19,14 +25,21 @@ export class HeldItemRenderer {
   ) {
     this.selected = initialBlock;
     this.camera.position.z = 3;
-    this.block = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.52, 0.52));
-    this.block.rotation.set(-0.35, -0.65, 0.12);
+    this.block = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5));
+    this.block.position.set(-0.07, 0.14, 0);
+    this.block.rotation.set(-0.42, -0.68, 0.1);
     this.arm = new THREE.Mesh(
-      new THREE.BoxGeometry(0.28, 0.85, 0.3),
-      new THREE.MeshBasicMaterial({ color: 0xc88c64 }),
+      new THREE.BoxGeometry(0.27, 0.72, 0.29),
+      new THREE.MeshBasicMaterial({ color: 0xc98f6b }),
     );
-    this.arm.position.set(0.22, -0.46, -0.08);
-    this.arm.rotation.z = -0.22;
+    this.arm.position.set(0.22, -0.34, 0.02);
+    this.arm.rotation.z = -0.2;
+    this.sleeve = new THREE.Mesh(
+      new THREE.BoxGeometry(0.292, 0.38, 0.312),
+      new THREE.MeshBasicMaterial({ color: 0x4b78a8 }),
+    );
+    this.sleeve.position.set(0, 0.2, 0);
+    this.arm.add(this.sleeve);
     this.root.add(this.arm, this.block);
     this.scene.add(this.root);
     this.refresh();
@@ -49,15 +62,35 @@ export class HeldItemRenderer {
     this.camera.top = 1;
     this.camera.bottom = -1;
     this.camera.updateProjectionMatrix();
-    this.root.position.set(aspect - 0.48, -0.53, 0);
+    this.baseX = aspect - 0.48;
+    this.root.position.set(this.baseX, this.baseY, 0);
   }
 
-  update(delta: number): void {
+  update(delta: number, player: Player): void {
+    this.time += delta;
     this.swingTime = Math.max(0, this.swingTime - delta);
     const progress = 1 - this.swingTime / 0.34;
-    const swing = this.swingTime > 0 ? Math.sin(progress * Math.PI) : 0;
-    this.root.rotation.z = -swing * 0.7;
-    this.root.position.y = -0.53 - swing * 0.18;
+    const swing =
+      this.swingTime > 0 ? Math.sin(Math.sqrt(progress) * Math.PI) : 0;
+    const horizontalSpeed = Math.hypot(player.velocity.x, player.velocity.z);
+    const moving = player.grounded
+      ? Math.min(1, horizontalSpeed / 4.317)
+      : 0;
+    this.walkPhase += horizontalSpeed * delta * 1.7;
+    const idleX = Math.sin(this.time * 1.2) * 0.006;
+    const idleY = Math.cos(this.time * 1.45) * 0.006;
+    const walkX = Math.sin(this.walkPhase) * 0.025 * moving;
+    const walkY = -Math.abs(Math.cos(this.walkPhase)) * 0.035 * moving;
+    this.root.position.set(
+      this.baseX + idleX + walkX - swing * 0.22,
+      this.baseY + idleY + walkY - swing * 0.16,
+      0,
+    );
+    this.root.rotation.set(
+      swing * 0.24,
+      -swing * 0.2,
+      -swing * 0.72 + Math.sin(this.walkPhase) * 0.018 * moving,
+    );
   }
 
   render(): void {
@@ -73,6 +106,10 @@ export class HeldItemRenderer {
 
   refresh(): void {
     for (const texture of this.textures) texture.dispose();
+    const oldMaterials = Array.isArray(this.block.material)
+      ? this.block.material
+      : [this.block.material];
+    for (const material of oldMaterials) material.dispose();
     const definition = BLOCKS[this.selected];
     const names = [
       definition.textures.side,
@@ -90,10 +127,16 @@ export class HeldItemRenderer {
       texture.generateMipmaps = false;
       return texture;
     });
+    const shades = [0.6, 0.6, 1, 0.5, 0.8, 0.8];
     this.block.material = this.textures.map(
-      (map) =>
+      (map, index) =>
         new THREE.MeshBasicMaterial({
           map,
+          color: new THREE.Color().setRGB(
+            shades[index],
+            shades[index],
+            shades[index],
+          ),
           transparent: true,
           alphaTest: 0.08,
         }),

@@ -3,6 +3,7 @@ import { isOccluder } from "./blocks";
 export interface BlockAccess {
   getBlock(x: number, y: number, z: number): number;
   getTerrainHeight(x: number, z: number): number;
+  getBiome?(x: number, z: number): string;
 }
 
 export const ambientOcclusion = (
@@ -53,7 +54,8 @@ export const smoothSkyLight = (
   let total = 0;
   for (let dz = 0; dz <= 1; dz += 1) {
     for (let dx = 0; dx <= 1; dx += 1) {
-      total += y >= world.getTerrainHeight(x + dx, z + dz) ? 1 : 0.88;
+      const depth = Math.max(0, world.getTerrainHeight(x + dx, z + dz) - y);
+      total += depth === 0 ? 1 : Math.max(0.22, 0.88 - depth * 0.095);
     }
   }
   return total * 0.25;

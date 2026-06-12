@@ -1,4 +1,36 @@
 const MAX_MOUSE_EVENT_DELTA = 250;
+const DOUBLE_TAP_MS = 300;
+const GAME_KEYS = new Set([
+  "KeyW",
+  "KeyA",
+  "KeyS",
+  "KeyD",
+  "KeyE",
+  "KeyF",
+  "KeyN",
+  "Space",
+  "ShiftLeft",
+  "ShiftRight",
+  "ControlLeft",
+  "ControlRight",
+  "Digit1",
+  "Digit2",
+  "Digit3",
+  "Digit4",
+  "Digit5",
+  "Digit6",
+  "Digit7",
+  "Digit8",
+  "Digit9",
+  "F1",
+  "F2",
+  "F3",
+]);
+
+interface KeyboardLock {
+  lock(keys?: readonly string[]): Promise<void>;
+  unlock(): void;
+}
 
 export class Input {
   readonly keys = new Set<string>();
@@ -17,8 +49,8 @@ export class Input {
   flightTapped = false;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
-    window.addEventListener("keydown", this.onKeyDown);
-    window.addEventListener("keyup", this.onKeyUp);
+    window.addEventListener("keydown", this.onKeyDown, { capture: true });
+    window.addEventListener("keyup", this.onKeyUp, { capture: true });
     window.addEventListener("mousedown", this.onMouseDown);
     window.addEventListener("mouseup", this.onMouseUp);
     window.addEventListener("mousemove", this.onMouseMove);
@@ -26,13 +58,28 @@ export class Input {
     window.addEventListener("contextmenu", (event) => event.preventDefault());
     window.addEventListener("blur", this.clear);
     document.addEventListener("pointerlockchange", this.onPointerLock);
+    document.addEventListener("fullscreenchange", this.onFullscreenChange);
   }
 
   requestPointerLock(): void {
     if (document.pointerLockElement !== null) return;
-    void this.canvas.requestPointerLock().catch(() => {
-      this.resetMouseDelta();
-    });
+    void this.lockPointer();
+  }
+
+  async requestFullscreenCapture(): Promise<boolean> {
+    try {
+      if (document.fullscreenElement === null) {
+        await document.documentElement.requestFullscreen();
+      }
+      const keyboard = (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard;
+      const keyboardCaptured = keyboard !== undefined;
+      await keyboard?.lock([...GAME_KEYS]);
+      await this.lockPointer();
+      return keyboardCaptured && document.pointerLockElement === this.canvas;
+    } catch {
+      this.requestPointerLock();
+      return false;
+    }
   }
 
   isDown(code: string): boolean {
@@ -54,25 +101,39 @@ export class Input {
   }
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if (this.pointerLocked && GAME_KEYS.has(event.code)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
     if (!this.keys.has(event.code)) {
       this.pressed.add(event.code);
-      const now = performance.now();
+      const now = event.timeStamp;
       if (event.code === "KeyW") {
-        this.sprintTapped = now - this.lastWPress < 300;
+        this.sprintTapped = now - this.lastWPress < DOUBLE_TAP_MS;
         this.lastWPress = now;
       }
       if (event.code === "Space") {
-        this.flightTapped = now - this.lastSpacePress < 300;
+        this.flightTapped = now - this.lastSpacePress < DOUBLE_TAP_MS;
         this.lastSpacePress = now;
       }
     }
     this.keys.add(event.code);
-    if (event.code === "Space" || event.code.startsWith("Arrow")) {
+    if (
+      event.code === "Space" ||
+      event.code === "F1" ||
+      event.code === "F2" ||
+      event.code === "F3" ||
+      event.code.startsWith("Arrow")
+    ) {
       event.preventDefault();
     }
   };
 
   private readonly onKeyUp = (event: KeyboardEvent): void => {
+    if (this.pointerLocked && GAME_KEYS.has(event.code)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
     this.keys.delete(event.code);
   };
 
@@ -126,13 +187,36 @@ export class Input {
 
   private readonly clear = (): void => {
     this.keys.clear();
+    this.pressed.clear();
     this.mouseButtons.clear();
+    this.mousePressed.clear();
+    this.sprintTapped = false;
+    this.flightTapped = false;
+    this.lastWPress = -Infinity;
+    this.lastSpacePress = -Infinity;
     this.resetMouseDelta();
     this.ignoreNextMouseMove = this.pointerLocked;
+  };
+
+  private readonly onFullscreenChange = (): void => {
+    if (document.fullscreenElement !== null) return;
+    (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard?.unlock();
   };
 
   private resetMouseDelta(): void {
     this.mouseDX = 0;
     this.mouseDY = 0;
-  };
+  }
+
+  private async lockPointer(): Promise<void> {
+    try {
+      await this.canvas.requestPointerLock({ unadjustedMovement: true });
+    } catch {
+      try {
+        await this.canvas.requestPointerLock();
+      } catch {
+        this.resetMouseDelta();
+      }
+    }
+  }
 }

@@ -1,3 +1,21 @@
+const fade3D = (value: number): number =>
+  value * value * value * (value * (value * 6 - 15) + 10);
+
+const lerp = (start: number, end: number, amount: number): number =>
+  start + (end - start) * amount;
+
+const gradient3D = (
+  hash: number,
+  x: number,
+  y: number,
+  z: number,
+): number => {
+  const value = hash & 15;
+  const first = value < 8 ? x : y;
+  const second = value < 4 ? y : value === 12 || value === 14 ? x : z;
+  return (value & 1 ? -first : first) + (value & 2 ? -second : second);
+};
+
 export class SimplexNoise {
   private readonly perm = new Uint8Array(512);
 
@@ -63,6 +81,48 @@ export class SimplexNoise {
         contribution(x1, y1, gradients[gi1]) +
         contribution(x2, y2, gradients[gi2]))
     );
+  }
+
+  noise3D(x: number, y: number, z: number): number {
+    const floorX = Math.floor(x);
+    const floorY = Math.floor(y);
+    const floorZ = Math.floor(z);
+    const localX = x - floorX;
+    const localY = y - floorY;
+    const localZ = z - floorZ;
+    const ix = floorX & 255;
+    const iy = floorY & 255;
+    const iz = floorZ & 255;
+    const a = this.perm[ix] + iy;
+    const aa = this.perm[a] + iz;
+    const ab = this.perm[a + 1] + iz;
+    const b = this.perm[ix + 1] + iy;
+    const ba = this.perm[b] + iz;
+    const bb = this.perm[b + 1] + iz;
+    const u = fade3D(localX);
+    const v = fade3D(localY);
+    const w = fade3D(localZ);
+    const x00 = lerp(
+      gradient3D(this.perm[aa], localX, localY, localZ),
+      gradient3D(this.perm[ba], localX - 1, localY, localZ),
+      u,
+    );
+    const x10 = lerp(
+      gradient3D(this.perm[ab], localX, localY - 1, localZ),
+      gradient3D(this.perm[bb], localX - 1, localY - 1, localZ),
+      u,
+    );
+    const x01 = lerp(
+      gradient3D(this.perm[aa + 1], localX, localY, localZ - 1),
+      gradient3D(this.perm[ba + 1], localX - 1, localY, localZ - 1),
+      u,
+    );
+    const x11 = lerp(
+      gradient3D(this.perm[ab + 1], localX, localY - 1, localZ - 1),
+      gradient3D(this.perm[bb + 1], localX - 1, localY - 1, localZ - 1),
+      u,
+    );
+    return lerp(lerp(x00, x10, v), lerp(x01, x11, v), w);
   }
 }
 

@@ -11,16 +11,47 @@
       <div id="crosshair" aria-hidden="true"></div>
       <div id="debug"></div>
       <div id="hotbar"></div>
-      <div id="break-progress"></div>
+      <div id="selected-name"></div>
+      <div id="underwater-overlay" aria-hidden="true"></div>
+      <div id="loading">Generating world...</div>
+      <div id="inventory" class="hidden">
+        <div class="inventory-panel">
+          <h2>Creative Inventory</h2>
+          <p>Click a block to put it in the selected hotbar slot.</p>
+          <div id="inventory-grid"></div>
+          <small>Press E to close</small>
+        </div>
+      </div>
       <div id="menu">
-        <h1>Voxel Sandbox</h1>
-        <p>Click to play</p>
-        <small>WASD move · Space jump · Shift sneak · Ctrl sprint · F fly</small>
-        <label class="pack-button">
-          Load resource pack
-          <input id="pack-input" type="file" webkitdirectory directory multiple />
-        </label>
-        <div id="pack-status"></div>
+        <div class="menu-panel">
+          <h1>Voxel Sandbox</h1>
+          <p>Click to play</p>
+          <div class="controls">
+            <span><b>WASD</b> move</span>
+            <span><b>Space</b> jump / swim</span>
+            <span><b>Ctrl</b> sprint</span>
+            <span><b>Shift</b> sneak</span>
+            <span><b>F</b> fly</span>
+            <span><b>N</b> noclip</span>
+            <span><b>E</b> inventory</span>
+            <span><b>F1</b> hide HUD</span>
+            <span><b>F3</b> debug</span>
+            <span><b>F2</b> screenshot</span>
+            <span><b>Mouse 1</b> break</span>
+            <span><b>Mouse 2</b> place</span>
+            <span><b>Mouse 3</b> pick block</span>
+            <span><b>1-9 / wheel</b> hotbar</span>
+          </div>
+          <button id="capture-button" class="menu-action" type="button">
+            Fullscreen input capture
+          </button>
+          <small>Fullscreen capture prevents browser shortcuts where supported.</small>
+          <label class="pack-button">
+            Load resource pack
+            <input id="pack-input" type="file" webkitdirectory directory multiple />
+          </label>
+          <div id="pack-status"></div>
+        </div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

@@ -5,8 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
-    "preview": "vite preview"
+    "build": "tsc && vite build --configLoader runner",
+    "preview": "vite preview",
+    "test": "node scripts/test.mjs",
+    "benchmark": "node scripts/benchmark.mjs",
+    "check": "npm run test && npm run build"
   },
   "dependencies": {
     "three": "^0.177.0"

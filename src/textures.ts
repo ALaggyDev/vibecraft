@@ -19,6 +19,14 @@ const TEXTURE_NAMES: readonly TextureName[] = [
   "coal_ore",
   "iron_ore",
   "bedrock",
+  "gravel",
+  "snow",
+  "tall_grass",
+  "dandelion",
+  "poppy",
+  "cactus_top",
+  "cactus_side",
+  "cactus_bottom",
   "missing",
 ];
 
@@ -38,6 +46,14 @@ const PACK_FILE_ALIASES: Record<TextureName, readonly string[]> = {
   coal_ore: ["coal_ore.png"],
   iron_ore: ["iron_ore.png"],
   bedrock: ["bedrock.png"],
+  gravel: ["gravel.png"],
+  snow: ["snow.png", "snow_block.png"],
+  tall_grass: ["short_grass.png", "grass.png"],
+  dandelion: ["dandelion.png", "flower_dandelion.png"],
+  poppy: ["poppy.png", "flower_rose.png"],
+  cactus_top: ["cactus_top.png"],
+  cactus_side: ["cactus_side.png"],
+  cactus_bottom: ["cactus_bottom.png"],
   missing: [],
 };
 
@@ -84,6 +100,52 @@ const copy = (source: PixelCanvas): PixelCanvas => {
   return canvas;
 };
 
+const drawFirstFrame = (
+  target: PixelCanvas,
+  bitmap: ImageBitmap,
+): void => {
+  const context = target.getContext("2d")!;
+  const frameSize = Math.min(bitmap.width, bitmap.height);
+  context.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
+  context.imageSmoothingEnabled = false;
+  context.drawImage(
+    bitmap,
+    0,
+    0,
+    frameSize,
+    frameSize,
+    0,
+    0,
+    TILE_SIZE,
+    TILE_SIZE,
+  );
+};
+
+const tintIfGrayscale = (
+  canvas: PixelCanvas,
+  tint: readonly [number, number, number],
+): void => {
+  const context = canvas.getContext("2d", { willReadFrequently: true })!;
+  const image = context.getImageData(0, 0, TILE_SIZE, TILE_SIZE);
+  let saturation = 0;
+  let samples = 0;
+  for (let index = 0; index < image.data.length; index += 4) {
+    if (image.data[index + 3] < 32) continue;
+    const red = image.data[index];
+    const green = image.data[index + 1];
+    const blue = image.data[index + 2];
+    saturation += Math.max(red, green, blue) - Math.min(red, green, blue);
+    samples += 1;
+  }
+  if (samples === 0 || saturation / samples > 20) return;
+  for (let index = 0; index < image.data.length; index += 4) {
+    image.data[index] = (image.data[index] * tint[0]) / 255;
+    image.data[index + 1] = (image.data[index + 1] * tint[1]) / 255;
+    image.data[index + 2] = (image.data[index + 2] * tint[2]) / 255;
+  }
+  context.putImageData(image, 0, 0);
+};
+
 const setPixel = (
   context: CanvasRenderingContext2D,
   x: number,
@@ -95,6 +157,35 @@ const setPixel = (
   context.fillStyle = color;
   context.fillRect(x, y, 1, 1);
   context.globalAlpha = 1;
+};
+
+const makePlant = (
+  flower: string | null,
+  seed: number,
+): PixelCanvas => {
+  const canvas = canvas16();
+  const context = canvas.getContext("2d")!;
+  const stems = flower ? [7, 8] : [3, 6, 9, 12];
+  for (const stemX of stems) {
+    const lean = Math.floor(hash(stemX, seed, 91) * 3) - 1;
+    for (let y = 6; y < 16; y += 1) {
+      const x = stemX + Math.round(((15 - y) / 9) * lean);
+      setPixel(context, x, y, y % 3 === 0 ? "#3d8b36" : "#52a846");
+      if (!flower && y > 8 && (y + stemX) % 3 === 0) {
+        setPixel(context, x + (stemX % 2 === 0 ? 1 : -1), y, "#65b84e");
+      }
+    }
+  }
+  if (flower) {
+    context.fillStyle = flower;
+    context.fillRect(6, 3, 4, 4);
+    context.fillStyle = "#f3c83c";
+    context.fillRect(7, 4, 2, 2);
+    context.fillStyle = flower;
+    context.fillRect(5, 4, 1, 2);
+    context.fillRect(10, 4, 1, 2);
+  }
+  return canvas;
 };
 
 const makeTextures = (): Map<TextureName, PixelCanvas> => {
@@ -209,6 +300,25 @@ const makeTextures = (): Map<TextureName, PixelCanvas> => {
   };
 
   const bedrock = fillNoise([73, 73, 73], 85, 18);
+  const gravel = fillNoise([128, 124, 121], 68, 19);
+  const gravelContext = gravel.getContext("2d")!;
+  for (let i = 0; i < 22; i += 1) {
+    const x = Math.floor(hash(i, 2, 20) * 16);
+    const y = Math.floor(hash(i, 4, 21) * 16);
+    setPixel(gravelContext, x, y, i % 2 === 0 ? "#89837f" : "#aaa49f");
+  }
+  const snow = fillNoise([239, 245, 247], 14, 22);
+  const cactusSide = fillNoise([50, 133, 54], 28, 23);
+  const cactusContext = cactusSide.getContext("2d")!;
+  cactusContext.fillStyle = "#2d7132";
+  for (let x = 1; x < 16; x += 5) cactusContext.fillRect(x, 0, 1, 16);
+  cactusContext.fillStyle = "#74b864";
+  for (let x = 3; x < 16; x += 5) cactusContext.fillRect(x, 0, 1, 16);
+  const cactusTop = fillNoise([70, 151, 67], 24, 24);
+  const cactusTopContext = cactusTop.getContext("2d")!;
+  cactusTopContext.strokeStyle = "#2d7132";
+  cactusTopContext.strokeRect(1.5, 1.5, 12, 12);
+  const cactusBottom = fillNoise([45, 111, 48], 20, 25);
   const missing = canvas16();
   const missingContext = missing.getContext("2d")!;
   missingContext.fillStyle = "#f0f";
@@ -232,6 +342,14 @@ const makeTextures = (): Map<TextureName, PixelCanvas> => {
   textures.set("coal_ore", ore(stone, "#2c2c2c", "#111", 14));
   textures.set("iron_ore", ore(stone, "#b48a6a", "#8d674f", 16));
   textures.set("bedrock", bedrock);
+  textures.set("gravel", gravel);
+  textures.set("snow", snow);
+  textures.set("tall_grass", makePlant(null, 26));
+  textures.set("dandelion", makePlant("#f2dc3c", 27));
+  textures.set("poppy", makePlant("#d93632", 28));
+  textures.set("cactus_top", cactusTop);
+  textures.set("cactus_side", cactusSide);
+  textures.set("cactus_bottom", cactusBottom);
   textures.set("missing", missing);
   return textures;
 };
@@ -282,18 +400,35 @@ export class TextureAtlas {
     }
 
     let loaded = 0;
+    const loadedNames = new Set<TextureName>();
     for (const name of TEXTURE_NAMES) {
       const fileName = PACK_FILE_ALIASES[name].find((alias) => byName.has(alias));
       if (!fileName) continue;
       const bitmap = await createImageBitmap(byName.get(fileName)!);
       const tile = this.tile(name);
-      const context = tile.getContext("2d")!;
-      context.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
-      context.imageSmoothingEnabled = false;
-      context.drawImage(bitmap, 0, 0, TILE_SIZE, TILE_SIZE);
+      drawFirstFrame(tile, bitmap);
       bitmap.close();
+      loadedNames.add(name);
       loaded += 1;
     }
+
+    if (loadedNames.has("grass_top")) {
+      tintIfGrayscale(this.tile("grass_top"), [124, 189, 80]);
+    }
+    if (loadedNames.has("oak_leaves")) {
+      tintIfGrayscale(this.tile("oak_leaves"), [96, 161, 74]);
+    }
+    const grassOverlay = byName.get("grass_block_side_overlay.png");
+    if (grassOverlay) {
+      const bitmap = await createImageBitmap(grassOverlay);
+      const overlay = canvas16();
+      drawFirstFrame(overlay, bitmap);
+      bitmap.close();
+      tintIfGrayscale(overlay, [124, 189, 80]);
+      this.tile("grass_side").getContext("2d")!.drawImage(overlay, 0, 0);
+      loaded += 1;
+    }
+
     this.version += 1;
     this.rebuild();
     return loaded;

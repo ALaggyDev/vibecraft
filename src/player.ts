@@ -12,20 +12,23 @@ import {
   SPRINT_SPEED,
   WALK_SPEED,
 } from "./constants";
+import { BlockId } from "./blocks";
 import type { Input } from "./input";
 import type { World } from "./world";
 
 const MOUSE_SENSITIVITY = 0.0022;
 const COLLISION_EPSILON = 0.0001;
 const FULL_TURN = Math.PI * 2;
+const BOB_PHASE_PER_METER = Math.PI * 0.68;
 
 export const movementToWorld = (
   movement: THREE.Vector2,
   yaw: number,
+  target = new THREE.Vector2(),
 ): THREE.Vector2 => {
   const sin = Math.sin(yaw);
   const cos = Math.cos(yaw);
-  return new THREE.Vector2(
+  return target.set(
     movement.x * cos + movement.y * sin,
     movement.y * cos - movement.x * sin,
   );
@@ -37,10 +40,22 @@ export class Player {
   yaw = 0;
   pitch = 0;
   flying = false;
+  noclip = false;
   grounded = false;
   sneaking = false;
   sprinting = false;
+  inWater = false;
+  submerged = false;
   private sprintLatched = false;
+  private walkDistance = 0;
+  private bobStrength = 0;
+  private landingOffset = 0;
+  private currentEyeHeight = EYE_HEIGHT;
+  private waterExitGrace = 0;
+  private readonly inputMovement = new THREE.Vector2();
+  private readonly worldMovement = new THREE.Vector2();
+  private readonly displacement = new THREE.Vector3();
+  private readonly spawnPosition: THREE.Vector3;
 
   constructor(
     readonly camera: THREE.PerspectiveCamera,
@@ -48,9 +63,14 @@ export class Player {
     private readonly input: Input,
   ) {
     camera.rotation.order = "YXZ";
+    this.spawnPosition = world.findSpawn();
+    this.position.copy(this.spawnPosition);
+    this.applyCameraTransform();
   }
 
   update(delta: number): void {
+    const wasGrounded = this.grounded;
+    const impactVelocity = this.velocity.y;
     this.yaw -= this.input.mouseDX * MOUSE_SENSITIVITY;
     this.yaw = THREE.MathUtils.euclideanModulo(this.yaw + Math.PI, FULL_TURN) - Math.PI;
     this.pitch -= this.input.mouseDY * MOUSE_SENSITIVITY;
@@ -59,6 +79,12 @@ export class Player {
 
     if (this.input.wasPressed("KeyF") || this.input.flightTapped) {
       this.flying = !this.flying;
+      if (!this.flying) this.noclip = false;
+      this.velocity.set(0, 0, 0);
+    }
+    if (this.input.wasPressed("KeyN")) {
+      this.noclip = !this.noclip;
+      this.flying = this.noclip || this.flying;
       this.velocity.set(0, 0, 0);
     }
     if (this.input.sprintTapped) this.sprintLatched = true;
@@ -69,17 +95,17 @@ export class Player {
     } else {
       this.updateSurvival(delta);
     }
+    if (!wasGrounded && this.grounded && impactVelocity < -4) {
+      this.landingOffset = Math.min(0.16, Math.abs(impactVelocity) * 0.008);
+    }
+    this.updateViewBobbing(delta);
     const targetFov = this.sprinting ? SPRINT_FOV : BASE_FOV;
     const nextFov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 1 - Math.exp(-delta * 8));
     if (Math.abs(nextFov - this.camera.fov) > 0.001) {
       this.camera.fov = nextFov;
       this.camera.updateProjectionMatrix();
     }
-    this.camera.position.set(
-      this.position.x,
-      this.position.y + EYE_HEIGHT,
-      this.position.z,
-    );
+    this.applyCameraTransform();
   }
 
   intersectsBlock(x: number, y: number, z: number): boolean {
@@ -101,20 +127,39 @@ export class Player {
 
   private updateFlying(delta: number): void {
     const movement = this.inputVector();
-    const worldMovement = movementToWorld(movement, this.yaw);
-    const vertical = Number(this.input.isDown("Space")) - Number(this.input.isDown("ShiftLeft"));
-    const speed = this.input.isDown("ControlLeft") ? 18 : 10.92;
+    const worldMovement = movementToWorld(movement, this.yaw, this.worldMovement);
+    const vertical =
+      Number(this.input.isDown("Space")) -
+      Number(this.input.isDown("ShiftLeft") || this.input.isDown("ShiftRight"));
+    const speed =
+      this.input.isDown("ControlLeft") || this.input.isDown("ControlRight")
+        ? 21.78
+        : 10.92;
     this.velocity.x = worldMovement.x * speed;
     this.velocity.z = worldMovement.y * speed;
     this.velocity.y = vertical * speed;
-    this.position.addScaledVector(this.velocity, delta);
+    if (this.noclip) {
+      this.position.addScaledVector(this.velocity, delta);
+    } else {
+      this.moveWithCollisions(delta, this.velocity.y * delta);
+    }
     this.grounded = false;
+    this.inWater = false;
+    this.submerged = false;
+    this.waterExitGrace = 0;
     this.sneaking = false;
-    this.sprinting = this.input.isDown("ControlLeft") && movement.y < 0;
+    this.sprinting =
+      (this.input.isDown("ControlLeft") || this.input.isDown("ControlRight")) &&
+      movement.y < 0;
   }
 
   private updateSurvival(delta: number): void {
     const movement = this.inputVector();
+    this.inWater = this.isInWater(this.position.y + 0.9);
+    this.submerged = this.isInWater(this.position.y + EYE_HEIGHT);
+    this.waterExitGrace = this.inWater
+      ? 0.22
+      : Math.max(0, this.waterExitGrace - delta);
     this.sneaking = this.input.isDown("ShiftLeft") || this.input.isDown("ShiftRight");
     this.sprinting =
       !this.sneaking &&
@@ -122,34 +167,61 @@ export class Player {
       (this.input.isDown("ControlLeft") ||
         this.input.isDown("ControlRight") ||
         this.sprintLatched);
-    const speed = this.sneaking
+    const groundSpeed = this.sneaking
       ? SNEAK_SPEED
       : this.sprinting
         ? SPRINT_SPEED
         : WALK_SPEED;
-    const worldMovement = movementToWorld(movement, this.yaw);
+    const speed = this.inWater ? groundSpeed * 0.52 : groundSpeed;
+    const worldMovement = movementToWorld(movement, this.yaw, this.worldMovement);
     const targetX = worldMovement.x * speed;
     const targetZ = worldMovement.y * speed;
-    const acceleration = this.grounded ? 34 : 7.5;
+    const acceleration = this.inWater ? 9 : this.grounded ? 34 : 7.5;
     const blend = 1 - Math.exp(-acceleration * delta);
     this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, targetX, blend);
     this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, targetZ, blend);
 
-    if (this.grounded && this.input.wasPressed("Space")) {
+    let verticalDisplacement: number;
+    if (this.inWater) {
+      const swimDirection =
+        Number(this.input.isDown("Space")) -
+        Number(this.input.isDown("ShiftLeft") || this.input.isDown("ShiftRight"));
+      this.velocity.y = THREE.MathUtils.lerp(
+        this.velocity.y,
+        swimDirection * 4.1 - 0.55,
+        1 - Math.exp(-delta * 8),
+      );
+      verticalDisplacement = this.velocity.y * delta;
+    } else if (
+      this.waterExitGrace > 0 &&
+      this.input.isDown("Space") &&
+      movement.lengthSq() > 0
+    ) {
+      this.velocity.y = Math.max(this.velocity.y, 5.4);
+      verticalDisplacement =
+        this.velocity.y * delta - 0.5 * GRAVITY * delta * delta;
+      this.velocity.y -= GRAVITY * delta;
+    } else if (this.grounded && this.input.wasPressed("Space")) {
       this.velocity.y = JUMP_VELOCITY;
       this.grounded = false;
+      verticalDisplacement =
+        this.velocity.y * delta - 0.5 * GRAVITY * delta * delta;
+      this.velocity.y -= GRAVITY * delta;
+    } else {
+      verticalDisplacement =
+        this.velocity.y * delta - 0.5 * GRAVITY * delta * delta;
+      this.velocity.y -= GRAVITY * delta;
     }
-    this.velocity.y -= GRAVITY * delta;
-    this.moveWithCollisions(delta);
+    this.moveWithCollisions(delta, verticalDisplacement);
 
     if (this.position.y < -8) {
-      this.position.set(0.5, this.world.getTerrainHeight(0, 0) + 3, 0.5);
+      this.position.copy(this.spawnPosition);
       this.velocity.set(0, 0, 0);
     }
   }
 
   private inputVector(): THREE.Vector2 {
-    const movement = new THREE.Vector2(
+    const movement = this.inputMovement.set(
       Number(this.input.isDown("KeyD")) - Number(this.input.isDown("KeyA")),
       Number(this.input.isDown("KeyS")) - Number(this.input.isDown("KeyW")),
     );
@@ -157,12 +229,67 @@ export class Player {
     return movement;
   }
 
-  private moveWithCollisions(delta: number): void {
-    const displacement = this.velocity.clone().multiplyScalar(delta);
-    this.moveAxis("x", displacement.x);
-    this.moveAxis("z", displacement.z);
-    const steps = Math.max(1, Math.ceil(Math.abs(displacement.y) / 0.2));
-    const verticalStep = displacement.y / steps;
+  private updateViewBobbing(delta: number): void {
+    const horizontalSpeed = Math.hypot(this.velocity.x, this.velocity.z);
+    const targetBob =
+      !this.flying && this.grounded && horizontalSpeed > 0.15 ? 1 : 0;
+    this.bobStrength = THREE.MathUtils.lerp(
+      this.bobStrength,
+      targetBob,
+      1 - Math.exp(-delta * 10),
+    );
+    this.walkDistance += horizontalSpeed * delta;
+    this.landingOffset = THREE.MathUtils.lerp(
+      this.landingOffset,
+      0,
+      1 - Math.exp(-delta * 12),
+    );
+    this.currentEyeHeight = THREE.MathUtils.lerp(
+      this.currentEyeHeight,
+      this.sneaking && !this.flying ? 1.35 : EYE_HEIGHT,
+      1 - Math.exp(-delta * 12),
+    );
+  }
+
+  private applyCameraTransform(): void {
+    const phase = this.walkDistance * BOB_PHASE_PER_METER;
+    const horizontalBob = Math.sin(phase) * 0.018 * this.bobStrength;
+    const verticalBob =
+      -Math.abs(Math.cos(phase)) * 0.025 * this.bobStrength -
+      this.landingOffset;
+    const rightX = Math.cos(this.yaw);
+    const rightZ = -Math.sin(this.yaw);
+    this.camera.position.set(
+      this.position.x + rightX * horizontalBob,
+      this.position.y + this.currentEyeHeight + verticalBob,
+      this.position.z + rightZ * horizontalBob,
+    );
+    this.camera.rotation.set(
+      this.pitch,
+      this.yaw,
+      Math.sin(phase) * 0.006 * this.bobStrength,
+    );
+  }
+
+  private isInWater(y: number): boolean {
+    return (
+      this.world.getBlock(
+        Math.floor(this.position.x),
+        Math.floor(y),
+        Math.floor(this.position.z),
+      ) === BlockId.Water
+    );
+  }
+
+  private moveWithCollisions(
+    delta: number,
+    verticalDisplacement = this.velocity.y * delta,
+  ): void {
+    this.displacement.copy(this.velocity).multiplyScalar(delta);
+    this.moveAxis("x", this.displacement.x);
+    this.moveAxis("z", this.displacement.z);
+    const steps = Math.max(1, Math.ceil(Math.abs(verticalDisplacement) / 0.2));
+    const verticalStep = verticalDisplacement / steps;
     this.grounded = false;
     for (let index = 0; index < steps; index += 1) {
       this.moveAxis("y", verticalStep);

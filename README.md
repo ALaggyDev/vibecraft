@@ -1,9 +1,12 @@
-# Voxel Sandbox
+# VibeCraft
 
 A browser-based voxel sandbox built from scratch with TypeScript, Three.js, and
 Vite. Chunk storage, terrain generation, meshing, ambient occlusion, collisions,
 ray casting, block interaction, and lighting are implemented locally without a
 game engine or voxel/physics library.
+
+VibeCraft is vibe-coded using GPT-5.5 to practice vibe coding and test its
+coding abilities.
 
 ## Run
 

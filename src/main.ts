@@ -29,8 +29,8 @@ const soundSlider =
 const soundLabel =
   document.querySelector<HTMLSpanElement>("#sound-label")!;
 const previewMode = new URLSearchParams(window.location.search).has("preview");
-const sensitivityStorageKey = "voxel-sandbox.mouse-sensitivity";
-const soundStorageKey = "voxel-sandbox.sound-volume";
+const sensitivityStorageKey = "vibecraft.mouse-sensitivity";
+const soundStorageKey = "vibecraft.sound-volume";
 
 const renderer = new THREE.WebGLRenderer({
   canvas,
@@ -196,7 +196,7 @@ const saveScreenshot = (): void => {
     }
     const timestamp = new Date().toISOString().replaceAll(":", "-").replace(/\.\d{3}Z$/, "");
     const link = document.createElement("a");
-    link.download = `voxel-sandbox-${timestamp}.png`;
+    link.download = `vibecraft-${timestamp}.png`;
     link.href = URL.createObjectURL(blob);
     const objectUrl = link.href;
     document.body.append(link);
@@ -248,7 +248,7 @@ const frame = (time: number): void => {
     previewCaptured = true;
     const capture = document.createElement("img");
     capture.id = "preview-capture";
-    capture.alt = "Voxel Sandbox framebuffer capture";
+    capture.alt = "VibeCraft framebuffer capture";
     capture.src = canvas.toDataURL("image/png");
     capture.style.position = "fixed";
     capture.style.width = "1px";

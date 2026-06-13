@@ -121,7 +121,7 @@ export class UI {
     const chunkX = Math.floor(player.position.x / CHUNK_SIZE);
     const chunkZ = Math.floor(player.position.z / CHUNK_SIZE);
     this.debug.textContent = [
-      `Voxel Sandbox  |  ${this.fps} fps`,
+      `VibeCraft  |  ${this.fps} fps`,
       `XYZ: ${player.position.x.toFixed(2)} / ${player.position.y.toFixed(2)} / ${player.position.z.toFixed(2)}`,
       `Facing: ${player.facingName()}`,
       `Biome: ${world.getBiome(Math.floor(player.position.x), Math.floor(player.position.z))}`,

@@ -8,6 +8,12 @@ import { raycastVoxels, type VoxelHit } from "./raycast";
 import type { CrackTextures } from "./textures";
 import type { World } from "./world";
 
+export interface InteractionSounds {
+  readonly hit?: (block: BlockId) => void;
+  readonly break?: (block: BlockId) => void;
+  readonly place?: (block: BlockId) => void;
+}
+
 export class Interactions {
   readonly group = new THREE.Group();
   private readonly outline: THREE.LineSegments;
@@ -31,6 +37,7 @@ export class Interactions {
     private readonly selectedBlock: () => BlockId,
     private readonly onPickBlock: (block: BlockId) => void,
     private readonly onSwing: () => void,
+    private readonly sounds: InteractionSounds = {},
   ) {
     const outlineGeometry = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.006, 1.006, 1.006));
     this.outline = new THREE.LineSegments(
@@ -86,11 +93,13 @@ export class Interactions {
 
     if (this.input.mousePressed.has(0)) {
       this.onSwing();
+      if (this.target) this.sounds.hit?.(this.target.block);
       this.miningSwingCooldown = 0.25;
     }
     if (this.input.mouseButtons.has(0) && this.target) {
       if (this.miningSwingCooldown === 0) {
         this.onSwing();
+        this.sounds.hit?.(this.target.block);
         this.miningSwingCooldown = 0.25;
       }
       this.updateBreaking(delta, this.target);
@@ -155,7 +164,9 @@ export class Interactions {
         target.normal,
         24,
       );
-      this.world.setBlock(target.x, target.y, target.z, BlockId.Air);
+      if (this.world.setBlock(target.x, target.y, target.z, BlockId.Air)) {
+        this.sounds.break?.(target.block);
+      }
       this.resetBreaking();
     }
   }
@@ -167,7 +178,10 @@ export class Interactions {
     const z = replaceTarget ? target.z : target.z + target.normal.z;
     if (!BLOCKS[this.world.getBlock(x, y, z)].replaceable) return false;
     if (this.player.intersectsBlock(x, y, z)) return false;
-    return this.world.setBlock(x, y, z, this.selectedBlock());
+    const block = this.selectedBlock();
+    const placed = this.world.setBlock(x, y, z, block);
+    if (placed) this.sounds.place?.(block);
+    return placed;
   }
 
   private resetBreaking(): void {

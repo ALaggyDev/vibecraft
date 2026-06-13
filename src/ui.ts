@@ -5,6 +5,11 @@ import type { Player } from "./player";
 import type { TextureAtlas } from "./textures";
 import type { World } from "./world";
 
+export interface UISounds {
+  readonly select?: () => void;
+  readonly inventory?: (open: boolean) => void;
+}
+
 export class UI {
   selectedSlot = 0;
   hudVisible = true;
@@ -36,7 +41,8 @@ export class UI {
   private suppressInventoryClick = false;
   private debugVisible = false;
   private selectedNameTimer = 0;
-  private previousSlot = -1;
+  private previousSlot = 0;
+  private previousBlock = this.hotbarBlocks[0];
   private fps = 60;
   private fpsTimer = 0;
   private frameCount = 0;
@@ -44,6 +50,7 @@ export class UI {
   constructor(
     private readonly input: Input,
     private readonly atlas: TextureAtlas,
+    private readonly sounds: UISounds = {},
   ) {
     this.buildHotbar();
     this.buildInventory();
@@ -87,8 +94,13 @@ export class UI {
         index === this.selectedSlot,
       );
     });
-    if (this.selectedSlot !== this.previousSlot) {
+    if (
+      this.selectedSlot !== this.previousSlot ||
+      this.selectedBlock !== this.previousBlock
+    ) {
+      this.sounds.select?.();
       this.previousSlot = this.selectedSlot;
+      this.previousBlock = this.selectedBlock;
       this.selectedName.textContent = BLOCKS[this.selectedBlock].name;
       this.selectedNameTimer = 1.6;
     }
@@ -131,7 +143,6 @@ export class UI {
     } else {
       this.setHotbarBlock(this.selectedSlot, block);
     }
-    this.previousSlot = -1;
   }
 
   showMessage(message: string): void {
@@ -312,6 +323,7 @@ export class UI {
 
   private pickInventoryBlock(block: BlockId): void {
     this.pickedInventoryBlock = block;
+    this.sounds.select?.();
     for (const [id, element] of this.inventorySlotElements) {
       element.classList.toggle("picked", id === block);
     }
@@ -349,6 +361,7 @@ export class UI {
 
   private setInventoryOpen(open: boolean): void {
     this.inventoryOpen = open;
+    this.sounds.inventory?.(open);
     this.game.classList.toggle("inventory-open", open);
     this.inventory.classList.toggle("hidden", !open);
     if (open) {

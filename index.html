@@ -44,7 +44,7 @@
             <span><b>Mouse 3</b> pick block</span>
             <span><b>1-9 / wheel</b> hotbar</span>
           </div>
-          <label class="sensitivity-setting">
+          <label class="menu-setting">
             <span id="sensitivity-label">Sensitivity: 100%</span>
             <input
               id="sensitivity-slider"
@@ -54,6 +54,18 @@
               step="1"
               value="100"
               aria-labelledby="sensitivity-label"
+            />
+          </label>
+          <label class="menu-setting">
+            <span id="sound-label">Sound: 65%</span>
+            <input
+              id="sound-slider"
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              value="65"
+              aria-labelledby="sound-label"
             />
           </label>
           <button id="capture-button" class="menu-action" type="button">

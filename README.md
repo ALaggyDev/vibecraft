@@ -21,6 +21,11 @@ still fall back to normal pointer lock.
 Mouse sensitivity can be adjusted from 0% to 200% on the pause screen. The
 setting is saved locally in the browser.
 
+Sound volume can be adjusted or muted on the pause screen. Footsteps, block
+interactions, movement, and water use material-specific voxel foley from
+Minetest Game. See `public/audio/LICENSE-AUDIO.md` for attribution and license
+details.
+
 For a production build:
 
 ```bash

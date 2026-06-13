@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import "./style.css";
+import { GameAudio } from "./audio";
 import { HOTBAR_BLOCKS } from "./blocks";
 import { BASE_FOV, RENDER_DISTANCE } from "./constants";
 import { HeldItemRenderer } from "./held-item";
@@ -23,8 +24,13 @@ const sensitivitySlider =
   document.querySelector<HTMLInputElement>("#sensitivity-slider")!;
 const sensitivityLabel =
   document.querySelector<HTMLSpanElement>("#sensitivity-label")!;
+const soundSlider =
+  document.querySelector<HTMLInputElement>("#sound-slider")!;
+const soundLabel =
+  document.querySelector<HTMLSpanElement>("#sound-label")!;
 const previewMode = new URLSearchParams(window.location.search).has("preview");
 const sensitivityStorageKey = "voxel-sandbox.mouse-sensitivity";
+const soundStorageKey = "voxel-sandbox.sound-volume";
 
 const renderer = new THREE.WebGLRenderer({
   canvas,
@@ -60,16 +66,17 @@ world.setMesher(mesher);
 scene.add(world.group);
 
 const player = new Player(camera, world, input);
-const loadSensitivity = (): number => {
+const audio = new GameAudio();
+const loadPercentage = (key: string, fallback: number): number => {
   try {
-    const storedValue = window.localStorage.getItem(sensitivityStorageKey);
-    if (storedValue === null) return 100;
+    const storedValue = window.localStorage.getItem(key);
+    if (storedValue === null) return fallback;
     const stored = Number(storedValue);
     return Number.isFinite(stored) && stored >= 0 && stored <= 200
       ? stored
-      : 100;
+      : fallback;
   } catch {
-    return 100;
+    return fallback;
   }
 };
 const applySensitivity = (percentage: number, persist: boolean): void => {
@@ -84,9 +91,25 @@ const applySensitivity = (percentage: number, persist: boolean): void => {
     // The setting still works for this session when storage is unavailable.
   }
 };
-applySensitivity(loadSensitivity(), false);
+const applySoundVolume = (percentage: number, persist: boolean): void => {
+  const clamped = Math.round(THREE.MathUtils.clamp(percentage, 0, 100));
+  soundSlider.value = `${clamped}`;
+  soundLabel.textContent = `Sound: ${clamped}%`;
+  audio.setVolume(clamped / 100);
+  if (!persist) return;
+  try {
+    window.localStorage.setItem(soundStorageKey, `${clamped}`);
+  } catch {
+    // The setting still works for this session when storage is unavailable.
+  }
+};
+applySensitivity(loadPercentage(sensitivityStorageKey, 100), false);
+applySoundVolume(loadPercentage(soundStorageKey, 65), false);
 sensitivitySlider.addEventListener("input", () => {
   applySensitivity(Number(sensitivitySlider.value), true);
+});
+soundSlider.addEventListener("input", () => {
+  applySoundVolume(Number(soundSlider.value), true);
 });
 if (previewMode) {
   player.yaw = -0.35;
@@ -95,7 +118,10 @@ if (previewMode) {
   menu.classList.add("hidden");
   document.querySelector("#game")?.classList.add("playing");
 }
-const ui = new UI(input, atlas);
+const ui = new UI(input, atlas, {
+  select: () => audio.playUiSelect(),
+  inventory: (open) => audio.playInventory(open),
+});
 const heldItem = new HeldItemRenderer(renderer, atlas, HOTBAR_BLOCKS[0]);
 const particles = new BlockParticles(atlas);
 scene.add(particles.group);
@@ -109,6 +135,11 @@ const interactions = new Interactions(
   () => ui.selectedBlock,
   (block) => ui.pickBlock(block),
   () => heldItem.swing(),
+  {
+    hit: (block) => audio.playBlockHit(block),
+    break: (block) => audio.playBlockBreak(block),
+    place: (block) => audio.playBlockPlace(block),
+  },
 );
 scene.add(interactions.group);
 const sky = new Sky(scene, renderer);
@@ -127,7 +158,7 @@ resize();
 
 menu.addEventListener("click", (event) => {
   const target = event.target as HTMLElement;
-  if (target.closest(".pack-button, .menu-action, .sensitivity-setting")) return;
+  if (target.closest(".pack-button, .menu-action, .menu-setting")) return;
   input.requestPointerLock();
 });
 
@@ -199,6 +230,7 @@ const frame = (time: number): void => {
   } else {
     interactions.suspend();
   }
+  audio.updatePlayer(delta, player, world);
   ui.update(delta, player, world);
   heldItem.setBlock(ui.selectedBlock);
   heldItem.update(delta, player);

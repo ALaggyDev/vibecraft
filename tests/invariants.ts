@@ -12,6 +12,7 @@ import {
   DEFAULT_MOUSE_SENSITIVITY,
   movementToWorld,
 } from "../src/player";
+import { movementSoundMode, soundMaterialForBlock } from "../src/audio";
 import { Player } from "../src/player";
 import { raycastVoxels } from "../src/raycast";
 import { ChunkMesher, createVoxelMaterial } from "../src/mesher";
@@ -86,6 +87,7 @@ const interactionBlocks = new Map<string, BlockId>([
   ["0,1,0", BlockId.Stone],
 ]);
 const placedBlocks: string[] = [];
+const placedSoundBlocks: BlockId[] = [];
 const interactionWorld = {
   getBlock: (x: number, y: number, z: number): BlockId =>
     interactionBlocks.get(`${x},${y},${z}`) ?? BlockId.Air,
@@ -114,6 +116,9 @@ const interactions = new Interactions(
   () => BlockId.Dirt,
   () => undefined,
   () => undefined,
+  {
+    place: (block) => placedSoundBlocks.push(block),
+  },
 );
 interactions.update(1 / 60);
 interactionInput.mousePressed.clear();
@@ -126,6 +131,11 @@ deepEqual(
   ["0,1,1", "0,1,2"],
   "each distinct right click should place immediately despite repeat cooldown",
 );
+deepEqual(
+  placedSoundBlocks,
+  [BlockId.Dirt, BlockId.Dirt],
+  "successful placements should emit material sound hooks",
+);
 
 equal(BLOCKS.length, Object.keys(BlockId).length / 2, "block registry length");
 BLOCKS.forEach((definition, index) => {
@@ -137,6 +147,25 @@ equal(isOccluder(BlockId.TallGrass), false, "short grass ambient occlusion");
 equal(isOccluder(BlockId.Dandelion), false, "flower ambient occlusion");
 equal(isOccluder(BlockId.Poppy), false, "flower ambient occlusion");
 equal(BLOCKS[BlockId.Water].liquid, true, "water liquid property");
+equal(soundMaterialForBlock(BlockId.Grass), "grass", "grass sound material");
+equal(soundMaterialForBlock(BlockId.Stone), "stone", "stone sound material");
+equal(soundMaterialForBlock(BlockId.OakLog), "wood", "wood sound material");
+equal(soundMaterialForBlock(BlockId.Glass), "glass", "glass sound material");
+equal(
+  movementSoundMode(true, true, false),
+  "walk",
+  "seafloor movement should use footsteps",
+);
+equal(
+  movementSoundMode(true, false, false),
+  "swim",
+  "free water movement should use swimming sounds",
+);
+equal(
+  movementSoundMode(true, false, true),
+  "air",
+  "flight through water should not emit swimming strokes",
+);
 closeTo(BLOCKS[BlockId.Stone].breakTime, 7.5, "stone hand-mining time");
 closeTo(BLOCKS[BlockId.CoalOre].breakTime, 15, "ore hand-mining time");
 

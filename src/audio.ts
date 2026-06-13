@@ -174,7 +174,7 @@ export class GameAudio {
     for (const file of AUDIO_FILES) {
       this.assetBytes.set(
         file,
-        fetch(`/audio/${file}`)
+        fetch(new URL(`audio/${file}`, document.baseURI))
           .then((response) => (response.ok ? response.arrayBuffer() : null))
           .catch(() => null),
       );

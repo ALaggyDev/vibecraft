@@ -36,6 +36,15 @@ npm run build
 npm run preview
 ```
 
+## GitHub Pages
+
+The GitHub Actions workflow in `.github/workflows/deploy-pages.yml` builds and
+deploys VibeCraft whenever the repository's default branch is updated. It can
+also be run manually from the Actions tab.
+
+Before the first deployment, open the repository's **Settings > Pages** and set
+**Source** to **GitHub Actions**.
+
 ## Controls
 
 - `WASD`: Move
